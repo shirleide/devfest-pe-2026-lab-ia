@@ -1,16 +1,21 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import { GoogleGenAI, Type } from '@google/genai';
+import { geminiStatus, withGeminiRetry } from './gemini-retry.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 app.use(cors());
 app.use(express.json());
 
-// Rota de verificação da etapa inicial
+// Inicializa o cliente do Gemini usando GEMINI_API_KEY do arquivo .env
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
@@ -19,7 +24,72 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// TODO [Branch 02-gemini-perfil]: Criar POST /api/gerar-perfil
+// Rota da Etapa 2: Transforma dados do participante + PokéAPI em Perfil Dev
+app.post('/api/gerar-perfil', async (req, res) => {
+  try {
+    const { nome, area, pokemon } = req.body;
+
+    if (!nome || !pokemon) {
+      return res.status(400).json({ error: 'Nome e dados do Pokémon são obrigatórios.' });
+    }
+
+    const prompt = `
+      Você é um mentor de carreira tech criativo participando do DevFest Recife 2026.
+      Crie um perfil profissional criativo e autêntico para um participante com base nos seguintes dados:
+      - Nome do Participante: ${nome}
+      - Área de Atuação/Interesse: ${area}
+      - Pokémon Mascote: ${pokemon.nome}
+      - Tipos do Pokémon: ${pokemon.tipos.join(', ')}
+      - Habilidades do Pokémon: ${pokemon.habilidades.join(', ')}
+
+      Conecte as características e poderes do Pokémon com habilidades reais de engenharia de software na área escolhida, em português do Brasil, de forma leve e inspiradora.
+    `;
+
+    const response = await withGeminiRetry(() => ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            tituloDev: {
+              type: Type.STRING,
+              description: 'Um cargo ou arquétipo criativo (ex: Engenheiro Frontend de Alta Voltagem)'
+            },
+            bio: {
+              type: Type.STRING,
+              description: 'Resumo profissional curto (2 a 3 frases) conectando a área tech aos poderes do Pokémon'
+            },
+            stackRecomendada: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Lista de 4 tecnologias ou ferramentas que combinam com o perfil'
+            },
+            fraseNetworking: {
+              type: Type.STRING,
+              description: 'Uma frase quebra-gelo divertida para iniciar conversas no DevFest Recife'
+            }
+          },
+          required: ['tituloDev', 'bio', 'stackRecomendada', 'fraseNetworking']
+        }
+      }
+    }));
+
+    const perfilGerado = JSON.parse(response.text);
+    res.json(perfilGerado);
+  } catch (error) {
+    console.error('Erro ao gerar perfil com Gemini:', error);
+    if ([502, 503, 504].includes(geminiStatus(error))) {
+      return res.status(503).json({
+        error: 'O Gemini está sobrecarregado. Tentamos novamente automaticamente, mas o serviço continua indisponível. Aguarde um pouco e tente gerar o perfil outra vez.'
+      });
+    }
+    res.status(500).json({
+      error: 'Falha ao gerar perfil com o Gemini. Verifique o modelo GEMINI_MODEL, a chave GEMINI_API_KEY e os limites da API no server/.env.'
+    });
+  }
+});
 
 app.listen(PORT, () => {
   console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);

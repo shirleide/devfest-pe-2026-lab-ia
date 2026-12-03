@@ -7,10 +7,15 @@ export default function App() {
   const [area, setArea] = useState('Full Stack');
   const [pokemonBusca, setPokemonBusca] = useState('pikachu');
 
-  // Estados da PokéAPI
+  // Estados da PokéAPI (Etapa 1)
   const [pokemonDados, setPokemonDados] = useState(null);
   const [carregandoPokemon, setCarregandoPokemon] = useState(false);
   const [erroPokemon, setErroPokemon] = useState('');
+
+  // Estados do Gemini (Etapa 2)
+  const [perfilGerado, setPerfilGerado] = useState(null);
+  const [gerandoPerfil, setGerandoPerfil] = useState(false);
+  const [erroGemini, setErroGemini] = useState('');
 
   useEffect(() => {
     const termo = pokemonBusca.trim().toLowerCase();
@@ -50,16 +55,45 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [pokemonBusca]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!pokemonDados) return;
+    const nomeLimpo = nome.trim();
+    if (!pokemonDados || !nomeLimpo) return;
 
-    alert(
-      `Dados da PokéAPI capturados com sucesso!\n` +
-        `Dev: ${nome} (${area})\n` +
-        `Pokémon: #${pokemonDados.id} ${pokemonDados.nome}\n` +
-        `Tipos: ${pokemonDados.tipos.join(', ')}`
-    );
+    setGerandoPerfil(true);
+    setErroGemini('');
+    setPerfilGerado(null);
+
+    try {
+      const response = await fetch('/api/gerar-perfil', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nome: nomeLimpo,
+          area,
+          pokemon: pokemonDados
+        })
+      });
+
+      const data = await response.json().catch(() => {
+        throw new Error('O servidor está temporariamente indisponível ou reiniciando. Tente novamente em alguns segundos.');
+      });
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Erro ao gerar perfil');
+      }
+
+      setPerfilGerado({
+        ...data,
+        nomeParticipante: nomeLimpo
+      });
+    } catch (err) {
+      setErroGemini(err instanceof TypeError
+        ? 'Não foi possível conectar ao servidor. Tente novamente em alguns segundos.'
+        : err.message);
+    } finally {
+      setGerandoPerfil(false);
+    }
   };
 
   return (
@@ -160,11 +194,48 @@ export default function App() {
             </div>
           )}
 
-          <button type="submit" disabled={!pokemonDados || carregandoPokemon}>
-            {carregandoPokemon ? 'Carregando Pokémon...' : 'Gerar Perfil Dev'}
+          <button
+            type="submit"
+            disabled={!pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
+          >
+            {gerandoPerfil ? '✨ Gemini criando seu perfil...' : 'Gerar Perfil Dev'}
           </button>
         </form>
       </section>
+
+      {erroGemini && <div className="status-msg status-error">{erroGemini}</div>}
+
+      {/* Exibição estruturada do resultado do Gemini (Etapa 2) */}
+      {perfilGerado && (
+        <section className="card">
+          <span className="badge">✨ Gerado por Gemini (Structured Output)</span>
+          <h2 style={{ margin: '0.5rem 0' }}>{perfilGerado.nomeParticipante}</h2>
+          <p style={{ color: 'var(--df-blue-hover)', fontWeight: 600, marginTop: 0 }}>
+            {perfilGerado.tituloDev}
+          </p>
+          <p style={{ lineHeight: 1.6 }}>{perfilGerado.bio}</p>
+
+          <div className="pokemon-meta" style={{ margin: '1rem 0' }}>
+            {perfilGerado.stackRecomendada.map((tech) => (
+              <span key={tech} className="pill pill-ability">
+                {tech}
+              </span>
+            ))}
+          </div>
+
+          <div
+            style={{
+              background: '#f8f9fa',
+              borderLeft: '4px solid var(--df-yellow)',
+              padding: '0.75rem 1rem',
+              borderRadius: '6px',
+              fontSize: '0.92rem'
+            }}
+          >
+            <strong>💬 Quebra-gelo no DevFest:</strong> “{perfilGerado.fraseNetworking}”
+          </div>
+        </section>
+      )}
     </main>
   );
 }

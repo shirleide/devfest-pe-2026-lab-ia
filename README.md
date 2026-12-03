@@ -12,15 +12,26 @@ Cada etapa do workshop está salva em uma branch. Caso precise sincronizar seu c
 4. **`03-react-vitrine-card`** *(40–50 min)*: Componente visual do Crachá Dev e integração com a Vitrine oficial do evento.
 5. **`04-cloud-run`** *(50–60 min)*: Empacotamento com Docker e deploy no Google Cloud Run.
 
+## 🔑 Como gerar sua chave gratuita da API do Gemini
+
+Para executar o projeto a partir da branch `02-gemini-perfil`, você precisará de uma chave gratuita do **Google AI Studio**:
+
+1. Acesse [aistudio.google.com](https://aistudio.google.com/) e faça login com sua conta Google.
+2. No menu lateral esquerdo, clique em **Get API key** (Obter chave de API).
+3. Clique em **Create API key** e selecione **+ Criar projeto** (ou **Default Gemini Project**).
+4. Copie a chave gerada (ela começa com `AIza...`).
+
+> **Importante:** Nunca faça commit do arquivo `server/.env` nem compartilhe sua chave publicamente. O `.gitignore` deste repositório já está configurado para ignorá-lo.
+
 ## ⚙️ Como rodar localmente
 
 ```bash
 # 1. Instalar dependências da raiz, servidor e frontend
 npm run setup
 
-# 2. Configurar chave da API do Gemini
+# 2. Criar o arquivo de variáveis de ambiente
 cp server/.env.example server/.env
-# Edite server/.env e cole sua GEMINI_API_KEY
+# Abra server/.env e cole sua chave em GEMINI_API_KEY=AIzaSySuaChaveAqui
 
 # 3. Iniciar Frontend (5173) e Backend (3001) juntos
 npm run dev
