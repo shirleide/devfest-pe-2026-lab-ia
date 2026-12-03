@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import crypto from 'node:crypto';
 import { GoogleGenAI, Type } from '@google/genai';
 import { geminiStatus, withGeminiRetry } from './gemini-retry.js';
 
@@ -15,6 +16,26 @@ app.use(express.json());
 
 // Inicializa o cliente do Gemini usando GEMINI_API_KEY do arquivo .env
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+// Mural em memória para a Vitrine do Workshop (Etapa 3)
+const vitrinePerfis = [
+  {
+    id: 'seed-1',
+    nomeParticipante: 'Comunidade DevFest PE',
+    area: 'Cloud & IA',
+    tituloDev: 'Arquiteto de Nuvem Elétrica',
+    bio: 'Conecta microsserviços na velocidade de um Choque do Trovão e escala aplicações serverless no Google Cloud sem perder a energia.',
+    stackRecomendada: ['Google Cloud Run', 'Node.js', 'Gemini API', 'React'],
+    fraseNetworking: 'Qual foi a palestra mais eletrizante que você viu hoje no DevFest?',
+    pokemon: {
+      id: 25,
+      nome: 'pikachu',
+      imagem: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png',
+      tipos: ['electric']
+    },
+    criadoEm: new Date().toISOString()
+  }
+];
 
 app.get('/api/health', (req, res) => {
   res.json({
@@ -36,11 +57,11 @@ app.post('/api/gerar-perfil', async (req, res) => {
     const prompt = `
       Você é um mentor de carreira tech criativo participando do DevFest Recife 2026.
       Crie um perfil profissional criativo e autêntico para um participante com base nos seguintes dados:
-      - Nome do Participante: ${nome}
-      - Área de Atuação/Interesse: ${area}
-      - Pokémon Mascote: ${pokemon.nome}
-      - Tipos do Pokémon: ${pokemon.tipos.join(', ')}
-      - Habilidades do Pokémon: ${pokemon.habilidades.join(', ')}
+- Nome do Participante: ${nome}
+- Área de Atuação/Interesse: ${area}
+- Pokémon Mascote: ${pokemon.nome}
+- Tipos do Pokémon: ${pokemon.tipos.join(', ')}
+- Habilidades do Pokémon: ${pokemon.habilidades.join(', ')}
 
       Conecte as características e poderes do Pokémon com habilidades reais de engenharia de software na área escolhida, em português do Brasil, de forma leve e inspiradora.
     `;
@@ -89,6 +110,34 @@ app.post('/api/gerar-perfil', async (req, res) => {
       error: 'Falha ao gerar perfil com o Gemini. Verifique o modelo GEMINI_MODEL, a chave GEMINI_API_KEY e os limites da API no server/.env.'
     });
   }
+});
+
+// Rotas da Etapa 3: Listar e publicar crachás na Vitrine Dev
+app.get('/api/vitrine', (req, res) => {
+  res.json(vitrinePerfis);
+});
+
+app.post('/api/vitrine', (req, res) => {
+  const { nomeParticipante, area, tituloDev, bio, stackRecomendada, fraseNetworking, pokemon } = req.body;
+
+  if (!nomeParticipante || !tituloDev || !pokemon) {
+    return res.status(400).json({ error: 'Dados incompletos para publicar na vitrine.' });
+  }
+
+  const novoCracha = {
+    id: crypto.randomUUID(),
+    nomeParticipante,
+    area,
+    tituloDev,
+    bio,
+    stackRecomendada,
+    fraseNetworking,
+    pokemon,
+    criadoEm: new Date().toISOString()
+  };
+
+  vitrinePerfis.unshift(novoCracha);
+  res.status(201).json(novoCracha);
 });
 
 app.listen(PORT, () => {

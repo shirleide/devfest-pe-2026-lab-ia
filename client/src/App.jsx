@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import ProfileCard from './components/ProfileCard';
+import VitrineGrid from './components/VitrineGrid';
 
 const SUGESTOES_POKEMON = ['pikachu', 'gengar', 'charizard', 'bulbasaur', 'eevee', 'lucario'];
 
@@ -16,6 +18,27 @@ export default function App() {
   const [perfilGerado, setPerfilGerado] = useState(null);
   const [gerandoPerfil, setGerandoPerfil] = useState(false);
   const [erroGemini, setErroGemini] = useState('');
+
+  // Estados da Vitrine (Etapa 3)
+  const [vitrine, setVitrine] = useState([]);
+  const [publicando, setPublicando] = useState(false);
+  const [publicado, setPublicado] = useState(false);
+
+  const carregarVitrine = async () => {
+    try {
+      const res = await fetch('/api/vitrine');
+      if (res.ok) {
+        const data = await res.json();
+        setVitrine(data);
+      }
+    } catch (err) {
+      console.error('Erro ao carregar vitrine:', err);
+    }
+  };
+
+  useEffect(() => {
+    carregarVitrine();
+  }, []);
 
   useEffect(() => {
     const termo = pokemonBusca.trim().toLowerCase();
@@ -63,6 +86,7 @@ export default function App() {
     setGerandoPerfil(true);
     setErroGemini('');
     setPerfilGerado(null);
+    setPublicado(false);
 
     try {
       const response = await fetch('/api/gerar-perfil', {
@@ -75,9 +99,7 @@ export default function App() {
         })
       });
 
-      const data = await response.json().catch(() => {
-        throw new Error('O servidor está temporariamente indisponível ou reiniciando. Tente novamente em alguns segundos.');
-      });
+      const data = await response.json();
 
       if (!response.ok) {
         throw new Error(data.error || 'Erro ao gerar perfil');
@@ -85,14 +107,36 @@ export default function App() {
 
       setPerfilGerado({
         ...data,
-        nomeParticipante: nomeLimpo
+        nomeParticipante: nomeLimpo,
+        area,
+        pokemon: pokemonDados
       });
     } catch (err) {
-      setErroGemini(err instanceof TypeError
-        ? 'Não foi possível conectar ao servidor. Tente novamente em alguns segundos.'
-        : err.message);
+      setErroGemini(err.message);
     } finally {
       setGerandoPerfil(false);
+    }
+  };
+
+  const handlePublicarVitrine = async () => {
+    if (!perfilGerado || publicado) return;
+
+    setPublicando(true);
+    try {
+      const response = await fetch('/api/vitrine', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(perfilGerado)
+      });
+
+      if (response.ok) {
+        setPublicado(true);
+        await carregarVitrine();
+      }
+    } catch (err) {
+      console.error('Erro ao publicar na vitrine:', err);
+    } finally {
+      setPublicando(false);
     }
   };
 
@@ -205,37 +249,18 @@ export default function App() {
 
       {erroGemini && <div className="status-msg status-error">{erroGemini}</div>}
 
-      {/* Exibição estruturada do resultado do Gemini (Etapa 2) */}
       {perfilGerado && (
-        <section className="card">
-          <span className="badge">✨ Gerado por Gemini (Structured Output)</span>
-          <h2 style={{ margin: '0.5rem 0' }}>{perfilGerado.nomeParticipante}</h2>
-          <p style={{ color: 'var(--df-blue-hover)', fontWeight: 600, marginTop: 0 }}>
-            {perfilGerado.tituloDev}
-          </p>
-          <p style={{ lineHeight: 1.6 }}>{perfilGerado.bio}</p>
-
-          <div className="pokemon-meta" style={{ margin: '1rem 0' }}>
-            {perfilGerado.stackRecomendada.map((tech) => (
-              <span key={tech} className="pill pill-ability">
-                {tech}
-              </span>
-            ))}
-          </div>
-
-          <div
-            style={{
-              background: '#f8f9fa',
-              borderLeft: '4px solid var(--df-yellow)',
-              padding: '0.75rem 1rem',
-              borderRadius: '6px',
-              fontSize: '0.92rem'
-            }}
-          >
-            <strong>💬 Quebra-gelo no DevFest:</strong> “{perfilGerado.fraseNetworking}”
-          </div>
-        </section>
+        <div style={{ marginBottom: '2rem' }}>
+          <ProfileCard
+            perfil={perfilGerado}
+            onPublicar={handlePublicarVitrine}
+            jaPublicado={publicado}
+            publicando={publicando}
+          />
+        </div>
       )}
+
+      <VitrineGrid perfis={vitrine} />
     </main>
   );
 }
