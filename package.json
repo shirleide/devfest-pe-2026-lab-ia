@@ -1,0 +1,12 @@
+{
+  "name": "devfest-pe-2026-lab-ia",
+  "version": "1.0.0",
+  "description": "Workshop DevFest Recife 2026 - Formulários Inteligentes com React, PokéAPI e Gemini",
+  "scripts": {
+    "setup": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n \"API,WEB\" -c \"blue,green\" \"npm --prefix server run dev\" \"npm --prefix client run dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
