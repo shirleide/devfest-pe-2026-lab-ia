@@ -1,13 +1,65 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+
+const SUGESTOES_POKEMON = ['pikachu', 'gengar', 'charizard', 'bulbasaur', 'eevee', 'lucario'];
 
 export default function App() {
   const [nome, setNome] = useState('');
   const [area, setArea] = useState('Full Stack');
   const [pokemonBusca, setPokemonBusca] = useState('pikachu');
 
+  // Estados da PokéAPI
+  const [pokemonDados, setPokemonDados] = useState(null);
+  const [carregandoPokemon, setCarregandoPokemon] = useState(false);
+  const [erroPokemon, setErroPokemon] = useState('');
+
+  useEffect(() => {
+    const termo = pokemonBusca.trim().toLowerCase();
+
+    if (!termo) {
+      setPokemonDados(null);
+      setErroPokemon('');
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setCarregandoPokemon(true);
+      setErroPokemon('');
+
+      try {
+        const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${termo}`);
+        if (!response.ok) throw new Error('Pokémon não encontrado');
+
+        const data = await response.json();
+        setPokemonDados({
+          id: data.id,
+          nome: data.name,
+          imagem:
+            data.sprites?.other?.['official-artwork']?.front_default ||
+            data.sprites?.front_default,
+          tipos: data.types.map((t) => t.type.name),
+          habilidades: data.abilities.map((a) => a.ability.name)
+        });
+      } catch (err) {
+        setPokemonDados(null);
+        setErroPokemon(`Não encontramos "${pokemonBusca}" na Pokédex. Tente outro nome ou número!`);
+      } finally {
+        setCarregandoPokemon(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [pokemonBusca]);
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    alert(`Ambiente DevFest Recife 2026 pronto!\nParticipante: ${nome}\nPokémon: ${pokemonBusca}`);
+    if (!pokemonDados) return;
+
+    alert(
+      `Dados da PokéAPI capturados com sucesso!\n` +
+        `Dev: ${nome} (${area})\n` +
+        `Pokémon: #${pokemonDados.id} ${pokemonDados.nome}\n` +
+        `Tipos: ${pokemonDados.tipos.join(', ')}`
+    );
   };
 
   return (
@@ -36,7 +88,7 @@ export default function App() {
             <input
               id="nome"
               type="text"
-              placeholder="Ex: Ana Souza"
+              placeholder="Ex: Shirleide Silva"
               value={nome}
               onChange={(e) => setNome(e.target.value)}
               required
@@ -65,9 +117,52 @@ export default function App() {
               onChange={(e) => setPokemonBusca(e.target.value)}
               required
             />
+            <div className="quick-picks">
+              {SUGESTOES_POKEMON.map((sugestao) => (
+                <button
+                  key={sugestao}
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => setPokemonBusca(sugestao)}
+                >
+                  {sugestao}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <button type="submit">Gerar Perfil Dev</button>
+          {carregandoPokemon && (
+            <div className="status-msg status-loading">🔍 Consultando Pokédex...</div>
+          )}
+
+          {erroPokemon && <div className="status-msg status-error">{erroPokemon}</div>}
+
+          {pokemonDados && !carregandoPokemon && (
+            <div className="pokemon-preview">
+              <img src={pokemonDados.imagem} alt={pokemonDados.nome} />
+              <div className="pokemon-info">
+                <h3>
+                  #{pokemonDados.id} {pokemonDados.nome}
+                </h3>
+                <div className="pokemon-meta">
+                  {pokemonDados.tipos.map((tipo) => (
+                    <span key={tipo} className="pill pill-type">
+                      Tipo: {tipo}
+                    </span>
+                  ))}
+                  {pokemonDados.habilidades.map((hab) => (
+                    <span key={hab} className="pill pill-ability">
+                      Skill: {hab}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <button type="submit" disabled={!pokemonDados || carregandoPokemon}>
+            {carregandoPokemon ? 'Carregando Pokémon...' : 'Gerar Perfil Dev'}
+          </button>
         </form>
       </section>
     </main>

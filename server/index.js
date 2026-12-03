@@ -10,7 +10,7 @@ const PORT = process.env.PORT || 3001;
 app.use(cors());
 app.use(express.json());
 
-// Rota de verificação para validar o ambiente na etapa 0 (branch main)
+// Rota de verificação da etapa inicial
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
