@@ -2,10 +2,16 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type } from '@google/genai';
 import { geminiStatus, withGeminiRetry } from './gemini-retry.js';
 
 dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -14,10 +20,10 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 app.use(cors());
 app.use(express.json());
 
-// Inicializa o cliente do Gemini usando GEMINI_API_KEY do arquivo .env
+// Inicializa o cliente do Gemini usando GEMINI_API_KEY
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-// Mural em memória para a Vitrine do Workshop (Etapa 3)
+// Mural em memória para a Vitrine do Workshop
 const vitrinePerfis = [
   {
     id: 'seed-1',
@@ -45,7 +51,6 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Rota da Etapa 2: Transforma dados do participante + PokéAPI em Perfil Dev
 app.post('/api/gerar-perfil', async (req, res) => {
   try {
     const { nome, area, pokemon } = req.body;
@@ -57,45 +62,47 @@ app.post('/api/gerar-perfil', async (req, res) => {
     const prompt = `
       Você é um mentor de carreira tech criativo participando do DevFest Recife 2026.
       Crie um perfil profissional criativo e autêntico para um participante com base nos seguintes dados:
-- Nome do Participante: ${nome}
-- Área de Atuação/Interesse: ${area}
-- Pokémon Mascote: ${pokemon.nome}
-- Tipos do Pokémon: ${pokemon.tipos.join(', ')}
-- Habilidades do Pokémon: ${pokemon.habilidades.join(', ')}
+      - Nome do Participante: ${nome}
+      - Área de Atuação/Interesse: ${area}
+      - Pokémon Mascote: ${pokemon.nome}
+      - Tipos do Pokémon: ${pokemon.tipos.join(', ')}
+      - Habilidades do Pokémon: ${pokemon.habilidades.join(', ')}
 
       Conecte as características e poderes do Pokémon com habilidades reais de engenharia de software na área escolhida, em português do Brasil, de forma leve e inspiradora.
     `;
 
-    const response = await withGeminiRetry(() => ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            tituloDev: {
-              type: Type.STRING,
-              description: 'Um cargo ou arquétipo criativo (ex: Engenheiro Frontend de Alta Voltagem)'
+    const response = await withGeminiRetry(() =>
+      ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              tituloDev: {
+                type: Type.STRING,
+                description: 'Um cargo ou arquétipo criativo (ex: Engenheiro Frontend de Alta Voltagem)'
+              },
+              bio: {
+                type: Type.STRING,
+                description: 'Resumo profissional curto (2 a 3 frases) conectando a área tech aos poderes do Pokémon'
+              },
+              stackRecomendada: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: 'Lista de 4 tecnologias ou ferramentas que combinam com o perfil'
+              },
+              fraseNetworking: {
+                type: Type.STRING,
+                description: 'Uma frase quebra-gelo divertida para iniciar conversas no DevFest Recife'
+              }
             },
-            bio: {
-              type: Type.STRING,
-              description: 'Resumo profissional curto (2 a 3 frases) conectando a área tech aos poderes do Pokémon'
-            },
-            stackRecomendada: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: 'Lista de 4 tecnologias ou ferramentas que combinam com o perfil'
-            },
-            fraseNetworking: {
-              type: Type.STRING,
-              description: 'Uma frase quebra-gelo divertida para iniciar conversas no DevFest Recife'
-            }
-          },
-          required: ['tituloDev', 'bio', 'stackRecomendada', 'fraseNetworking']
+            required: ['tituloDev', 'bio', 'stackRecomendada', 'fraseNetworking']
+          }
         }
-      }
-    }));
+      })
+    );
 
     const perfilGerado = JSON.parse(response.text);
     res.json(perfilGerado);
@@ -112,7 +119,6 @@ app.post('/api/gerar-perfil', async (req, res) => {
   }
 });
 
-// Rotas da Etapa 3: Listar e publicar crachás na Vitrine Dev
 app.get('/api/vitrine', (req, res) => {
   res.json(vitrinePerfis);
 });
@@ -140,6 +146,17 @@ app.post('/api/vitrine', (req, res) => {
   res.status(201).json(novoCracha);
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);
+// Etapa 4 (Produção / Cloud Run): Servir o build estático do React
+const clientDistPath = path.resolve(__dirname, '../client/dist');
+
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+
+  app.get('*', (req, res) => {
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Servidor rodando na porta ${PORT}`);
 });

@@ -1,0 +1,7 @@
+**/node_modules
+**/.git
+**/.env
+**/.env.*
+!server/.env.example
+client/dist
+npm-debug.log*
