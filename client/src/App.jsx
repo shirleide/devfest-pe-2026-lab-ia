@@ -2,6 +2,17 @@ import { useState, useEffect } from 'react';
 import ProfileCard from './components/ProfileCard';
 import VitrineGrid from './components/VitrineGrid';
 
+const api = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const demo = import.meta.env.MODE === 'pages' && !api;
+const stacks = {
+  Frontend: ['React', 'TypeScript', 'CSS'],
+  Backend: ['Node.js', 'Express', 'PostgreSQL'],
+  'Full Stack': ['React', 'Node.js', 'PostgreSQL'],
+  'Cloud & DevOps': ['Docker', 'Cloud Run', 'GitHub Actions'],
+  'Dados & IA': ['Python', 'BigQuery', 'Gemini'],
+  Mobile: ['React Native', 'Expo', 'TypeScript']
+};
+
 const SUGESTOES_POKEMON = ['pikachu', 'gengar', 'charizard', 'bulbasaur', 'eevee', 'lucario'];
 
 export default function App() {
@@ -25,8 +36,9 @@ export default function App() {
   const [publicado, setPublicado] = useState(false);
 
   const carregarVitrine = async () => {
+    if (demo) return;
     try {
-      const res = await fetch('/api/vitrine');
+      const res = await fetch(api + '/api/vitrine');
       if (res.ok) {
         const data = await res.json();
         setVitrine(data);
@@ -83,13 +95,26 @@ export default function App() {
     const nomeLimpo = nome.trim();
     if (!pokemonDados || !nomeLimpo) return;
 
+    if (demo) {
+      const mascote = pokemonDados.nome[0].toUpperCase() + pokemonDados.nome.slice(1);
+      setPublicado(false);
+      setPerfilGerado({
+        id: crypto.randomUUID(), nomeParticipante: nomeLimpo, area, pokemon: pokemonDados,
+        tituloDev: area + ' • Equipe ' + mascote,
+        bio: 'Minha área é ' + area + '. Para o próximo hackathon, escolhi ' + mascote +
+          ' e sua habilidade ' + pokemonDados.habilidades[0] + ' para o meu time.',
+        stackRecomendada: stacks[area],
+        fraseNetworking: 'Que projeto de ' + area + ' você criaria com os poderes de ' + mascote + '?'
+      });
+      return;
+    }
     setGerandoPerfil(true);
     setErroGemini('');
     setPerfilGerado(null);
     setPublicado(false);
 
     try {
-      const response = await fetch('/api/gerar-perfil', {
+      const response = await fetch(api + '/api/gerar-perfil', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -121,9 +146,14 @@ export default function App() {
   const handlePublicarVitrine = async () => {
     if (!perfilGerado || publicado) return;
 
+    if (demo) {
+      setVitrine(lista => [perfilGerado, ...lista]);
+      setPublicado(true);
+      return;
+    }
     setPublicando(true);
     try {
-      const response = await fetch('/api/vitrine', {
+      const response = await fetch(api + '/api/vitrine', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(perfilGerado)
@@ -154,8 +184,8 @@ export default function App() {
         </span>
         <h1>Vitrine Dev</h1>
         <p>
-          Formulário inteligente com <strong>React</strong>, <strong>PokéAPI</strong> e{' '}
-          <strong>Gemini</strong>
+          {demo ? 'Demo com PokéAPI • Crachás gerados sem IA. O mural fica nesta aba até recarregar a página.' : <>Formulário inteligente com <strong>React</strong>, <strong>PokéAPI</strong> e{' '}
+          <strong>Gemini</strong></>}
         </p>
       </header>
 
@@ -260,7 +290,7 @@ export default function App() {
         </div>
       )}
 
-      <VitrineGrid perfis={vitrine} />
+      <VitrineGrid perfis={vitrine} demo={demo} />
     </main>
   );
 }
