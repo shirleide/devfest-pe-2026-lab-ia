@@ -20,10 +20,10 @@ test('sem chave e com entrada incompleta', () => {
   assert.equal(entradaValida({ ...dados, pokemon: {} }), false);
 });
 
-test('Gemini recebe somente área e mascote e usa JSON estruturado', async () => {
+test('Gemini recebe nome, área e mascote e usa JSON estruturado', async () => {
   const ai = { models: { generateContent: async request => {
     assert.equal(request.model, 'teste');
-    assert.deepEqual(JSON.parse(request.contents), { area: dados.area, mascote: dados.pokemon });
+    assert.deepEqual(JSON.parse(request.contents), { nome: dados.nome, area: dados.area, mascote: dados.pokemon });
     assert.equal(request.config.responseMimeType, 'application/json');
     return { text: JSON.stringify(perfil) };
   } } };

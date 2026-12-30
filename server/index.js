@@ -50,8 +50,8 @@ app.get('/api/health', (req, res) => {
 });
 
 app.post('/api/gerar-perfil', async (req, res) => {
-  if (!entradaValida(req.body || {})) {
-    return res.status(400).json({ error: 'Confira a área e o mascote.' });
+  if (!texto(req.body?.nome) || !entradaValida(req.body)) {
+    return res.status(400).json({ error: 'Confira o nome, a área e o mascote.' });
   }
   if (!gerarPerfil) return res.status(503).json({ error: 'Gemini não configurado.' });
   try {

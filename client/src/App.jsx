@@ -27,9 +27,7 @@ export default function App() {
   const [publicando, setPublicando] = useState(false);
   const [publicado, setPublicado] = useState(false);
 
-  const [modo, setModo] = useState(temServidor ? 'verificando' : 'sem-url');
-  const demo = modo !== 'gemini';
-  const [origem, setOrigem] = useState('');
+  const demo = !temServidor;
 
   const carregarVitrine = async () => {
     const lista = await consultar('vitrine');
@@ -37,15 +35,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!temServidor) return;
-    let ativo = true;
-    consultar('health').then(info => {
-      if (!ativo) return;
-      if (!info.geminiConfigurado) return setModo('sem-chave');
-      setModo('gemini');
-      carregarVitrine().catch(() => setErroGemini('Mural indisponível no momento.'));
-    }).catch(() => { if (ativo) setModo('offline'); });
-    return () => { ativo = false; };
+    if (temServidor) carregarVitrine().catch(() => setErroGemini('Mural indisponível no momento.'));
   }, []);
 
   useEffect(() => {
@@ -98,8 +88,7 @@ export default function App() {
     setErroGemini('');
     setPerfilGerado(null);
     setPublicado(false);
-    const gerarLocal = () => {
-      setOrigem('local');
+    if (demo) {
       const mascote = pokemonDados.nome[0].toUpperCase() + pokemonDados.nome.slice(1);
       setPublicado(false);
       setPerfilGerado({
@@ -110,26 +99,18 @@ export default function App() {
         stackRecomendada: stacks[area],
         fraseNetworking: 'Que projeto de ' + area + ' você criaria com os poderes de ' + mascote + '?'
       });
-    };
-
-    if (e.nativeEvent.submitter?.value === 'local') return gerarLocal();
-    if (!temServidor) {
-      setErroGemini('O servidor do Gemini ainda não está conectado a esta demonstração.');
       return;
     }
     setGerandoPerfil(true);
     try {
-      const data = await consultar('gerar-perfil', { area, pokemon: pokemonDados });
-      if (!Array.isArray(data.stackRecomendada) || !data.tituloDev) throw new Error();
-      if (demo) {
-        setModo('gemini');
-        setVitrine([]);
-        carregarVitrine().catch(() => setErroGemini('Mural indisponível no momento.'));
-      }
-      setOrigem('gemini');
+      const data = await consultar('gerar-perfil', {
+        nome: nomeLimpo,
+        area,
+        pokemon: pokemonDados
+      });
       setPerfilGerado({ ...data, nomeParticipante: nomeLimpo, area, pokemon: pokemonDados });
-    } catch {
-      setErroGemini('O Gemini não conseguiu gerar o crachá. Tente novamente ou escolha a prévia sem IA.');
+    } catch (err) {
+      setErroGemini(err.message);
     } finally {
       setGerandoPerfil(false);
     }
@@ -171,13 +152,9 @@ export default function App() {
         <p>
           Formulário inteligente com <strong>React</strong>, <strong>PokéAPI</strong> e <strong>Gemini</strong>.
         </p>
-        <p role="status">
-          {modo === 'verificando' ? 'Verificando conexão com o Gemini…' :
-            modo === 'sem-url' ? 'Gemini indisponível nesta demonstração. A conexão com o servidor está pendente.' :
-            modo === 'sem-chave' ? 'O servidor ainda não está configurado para usar o Gemini.' :
-            modo === 'offline' ? 'Sem conexão com o Gemini. Tente novamente ao gerar o perfil.' :
-            'Gemini • A IA recebe a área e o mascote. Seu nome só vai para o mural se você publicar.'}
-        </p>
+        <p>{demo
+          ? 'Demonstração sem servidor. O crachá é uma prévia sem IA e fica nesta aba.'
+          : 'O Gemini recebe seu nome, a área e os dados do Pokémon para criar o perfil.'}</p>
       </header>
 
       <section className="card">
@@ -260,16 +237,9 @@ export default function App() {
 
           <button
             type="submit"
-            disabled={!temServidor || modo === 'verificando' || publicando || !pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
+            disabled={publicando || !pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
           >
-            {gerandoPerfil ? '✨ Gemini criando seu perfil...' : 'Gerar perfil com Gemini'}
-          </button>
-          <button
-            type="submit" value="local" className="btn-secondary"
-            style={{ marginTop: '0.75rem' }}
-            disabled={modo === 'verificando' || publicando || !pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
-          >
-            Criar prévia sem IA
+            {gerandoPerfil ? '✨ Gemini criando seu perfil...' : 'Gerar Perfil Dev'}
           </button>
         </form>
       </section>
@@ -278,10 +248,9 @@ export default function App() {
 
       {perfilGerado && (
         <div style={{ marginBottom: '2rem' }}>
-          <p role="status">{origem === 'gemini' ? 'Criado com Gemini' : 'Prévia sem IA • Visível apenas nesta aba'}</p>
           <ProfileCard
             perfil={perfilGerado}
-            onPublicar={origem === 'local' && !demo ? undefined : handlePublicarVitrine}
+            onPublicar={handlePublicarVitrine}
             jaPublicado={publicado}
             publicando={publicando}
           />

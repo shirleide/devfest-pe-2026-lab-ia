@@ -10,6 +10,9 @@ export async function consultar(rota, dados) {
       body: JSON.stringify(dados)
     })
   });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return res.json();
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body) {
+    throw new Error(body?.error || 'Não foi possível obter uma resposta do servidor.');
+  }
+  return body;
 }
