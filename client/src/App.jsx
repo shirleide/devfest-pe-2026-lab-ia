@@ -27,7 +27,7 @@ export default function App() {
   const [publicando, setPublicando] = useState(false);
   const [publicado, setPublicado] = useState(false);
 
-  const [modo, setModo] = useState(temServidor ? 'verificando' : 'local');
+  const [modo, setModo] = useState(temServidor ? 'verificando' : 'sem-url');
   const demo = modo !== 'gemini';
   const [origem, setOrigem] = useState('');
 
@@ -41,10 +41,10 @@ export default function App() {
     let ativo = true;
     consultar('health').then(info => {
       if (!ativo) return;
-      if (!info.geminiConfigurado) return setModo('local');
+      if (!info.geminiConfigurado) return setModo('sem-chave');
       setModo('gemini');
       carregarVitrine().catch(() => setErroGemini('Mural indisponível no momento.'));
-    }).catch(() => { if (ativo) setModo('local'); });
+    }).catch(() => { if (ativo) setModo('offline'); });
     return () => { ativo = false; };
   }, []);
 
@@ -112,16 +112,24 @@ export default function App() {
       });
     };
 
-    if (demo) return gerarLocal();
+    if (e.nativeEvent.submitter?.value === 'local') return gerarLocal();
+    if (!temServidor) {
+      setErroGemini('O servidor do Gemini ainda não está conectado a esta demonstração.');
+      return;
+    }
     setGerandoPerfil(true);
     try {
       const data = await consultar('gerar-perfil', { area, pokemon: pokemonDados });
       if (!Array.isArray(data.stackRecomendada) || !data.tituloDev) throw new Error();
+      if (demo) {
+        setModo('gemini');
+        setVitrine([]);
+        carregarVitrine().catch(() => setErroGemini('Mural indisponível no momento.'));
+      }
       setOrigem('gemini');
       setPerfilGerado({ ...data, nomeParticipante: nomeLimpo, area, pokemon: pokemonDados });
     } catch {
-      gerarLocal();
-      setErroGemini('Gemini indisponível. Geramos este crachá localmente. Tente novamente para usar IA.');
+      setErroGemini('O Gemini não conseguiu gerar o crachá. Tente novamente ou escolha a prévia sem IA.');
     } finally {
       setGerandoPerfil(false);
     }
@@ -161,11 +169,13 @@ export default function App() {
         </span>
         <h1>Vitrine Dev</h1>
         <p>
-          Escolha sua área e um Pokémon para criar seu crachá Dev.
+          Formulário inteligente com <strong>React</strong>, <strong>PokéAPI</strong> e <strong>Gemini</strong>.
         </p>
         <p role="status">
           {modo === 'verificando' ? 'Verificando conexão com o Gemini…' :
-            demo ? 'Modo local • Sem IA. O mural é apagado ao recarregar a página.' :
+            modo === 'sem-url' ? 'Gemini indisponível nesta demonstração. A conexão com o servidor está pendente.' :
+            modo === 'sem-chave' ? 'O servidor ainda não está configurado para usar o Gemini.' :
+            modo === 'offline' ? 'Sem conexão com o Gemini. Tente novamente ao gerar o perfil.' :
             'Gemini • A IA recebe a área e o mascote. Seu nome só vai para o mural se você publicar.'}
         </p>
       </header>
@@ -250,9 +260,16 @@ export default function App() {
 
           <button
             type="submit"
+            disabled={!temServidor || modo === 'verificando' || publicando || !pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
+          >
+            {gerandoPerfil ? '✨ Gemini criando seu perfil...' : 'Gerar perfil com Gemini'}
+          </button>
+          <button
+            type="submit" value="local" className="btn-secondary"
+            style={{ marginTop: '0.75rem' }}
             disabled={modo === 'verificando' || publicando || !pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
           >
-            {gerandoPerfil ? '✨ Gemini criando seu perfil...' : demo ? 'Gerar Perfil Dev' : 'Gerar perfil com Gemini'}
+            Criar prévia sem IA
           </button>
         </form>
       </section>
@@ -261,10 +278,10 @@ export default function App() {
 
       {perfilGerado && (
         <div style={{ marginBottom: '2rem' }}>
-          <p role="status">{origem === 'gemini' ? 'Criado com Gemini' : 'Criado localmente, sem IA'}</p>
+          <p role="status">{origem === 'gemini' ? 'Criado com Gemini' : 'Prévia sem IA • Visível apenas nesta aba'}</p>
           <ProfileCard
             perfil={perfilGerado}
-            onPublicar={handlePublicarVitrine}
+            onPublicar={origem === 'local' && !demo ? undefined : handlePublicarVitrine}
             jaPublicado={publicado}
             publicando={publicando}
           />
