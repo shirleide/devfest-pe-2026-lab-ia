@@ -1,7 +1,7 @@
 name: Vitrine Dev Pages
 on:
   push:
-    branches: [04-cloud-run]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
