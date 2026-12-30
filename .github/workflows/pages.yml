@@ -1,11 +1,11 @@
 name: Vitrine Dev Pages
 on:
   push:
-    branches: [main]
+    branches: [main, 05-areas-e-gemini]
 permissions:
   contents: read
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm install --no-audit --no-fund && node --test gemini.test.js
+        working-directory: server
       - run: npm install --no-audit --no-fund && npm run build -- --mode pages --base ./
         working-directory: client
         env:
@@ -25,6 +27,7 @@ jobs:
         with:
           path: client/dist
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

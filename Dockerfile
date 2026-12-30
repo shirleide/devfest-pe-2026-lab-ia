@@ -2,7 +2,7 @@
 FROM node:22-slim AS frontend-builder
 WORKDIR /app/client
 COPY client/package*.json ./
-RUN npm ci
+RUN npm install --no-audit --no-fund
 COPY client/ ./
 RUN npm run build
 
@@ -14,7 +14,7 @@ ENV NODE_ENV=production
 ENV PORT=8080
 
 COPY server/package*.json ./
-RUN npm ci --omit=dev
+RUN npm install --no-audit --no-fund --omit=dev
 
 COPY server/ ./
 COPY --from=frontend-builder /app/client/dist /app/client/dist

@@ -2,16 +2,8 @@ import { useState, useEffect } from 'react';
 import ProfileCard from './components/ProfileCard';
 import VitrineGrid from './components/VitrineGrid';
 
-const api = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-const demo = import.meta.env.MODE === 'pages' && !api;
-const stacks = {
-  Frontend: ['React', 'TypeScript', 'CSS'],
-  Backend: ['Node.js', 'Express', 'PostgreSQL'],
-  'Full Stack': ['React', 'Node.js', 'PostgreSQL'],
-  'Cloud & DevOps': ['Docker', 'Cloud Run', 'GitHub Actions'],
-  'Dados & IA': ['Python', 'BigQuery', 'Gemini'],
-  Mobile: ['React Native', 'Expo', 'TypeScript']
-};
+import { grupos, stacks } from './areas';
+import { consultar, temServidor } from './api';
 
 const SUGESTOES_POKEMON = ['pikachu', 'gengar', 'charizard', 'bulbasaur', 'eevee', 'lucario'];
 
@@ -35,38 +27,45 @@ export default function App() {
   const [publicando, setPublicando] = useState(false);
   const [publicado, setPublicado] = useState(false);
 
+  const [modo, setModo] = useState(temServidor ? 'verificando' : 'local');
+  const demo = modo !== 'gemini';
+  const [origem, setOrigem] = useState('');
+
   const carregarVitrine = async () => {
-    if (demo) return;
-    try {
-      const res = await fetch(api + '/api/vitrine');
-      if (res.ok) {
-        const data = await res.json();
-        setVitrine(data);
-      }
-    } catch (err) {
-      console.error('Erro ao carregar vitrine:', err);
-    }
+    const lista = await consultar('vitrine');
+    if (Array.isArray(lista)) setVitrine(lista);
   };
 
   useEffect(() => {
-    carregarVitrine();
+    if (!temServidor) return;
+    let ativo = true;
+    consultar('health').then(info => {
+      if (!ativo) return;
+      if (!info.geminiConfigurado) return setModo('local');
+      setModo('gemini');
+      carregarVitrine().catch(() => setErroGemini('Mural indisponível no momento.'));
+    }).catch(() => { if (ativo) setModo('local'); });
+    return () => { ativo = false; };
   }, []);
 
   useEffect(() => {
     const termo = pokemonBusca.trim().toLowerCase();
 
+    setPokemonDados(null);
+    setCarregandoPokemon(false);
     if (!termo) {
       setPokemonDados(null);
       setErroPokemon('');
       return;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setCarregandoPokemon(true);
       setErroPokemon('');
 
       try {
-        const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${termo}`);
+        const response = await fetch(`https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(termo)}`, { signal: controller.signal });
         if (!response.ok) throw new Error('Pokémon não encontrado');
 
         const data = await response.json();
@@ -80,14 +79,15 @@ export default function App() {
           habilidades: data.abilities.map((a) => a.ability.name)
         });
       } catch (err) {
+        if (controller.signal.aborted) return;
         setPokemonDados(null);
         setErroPokemon(`Não encontramos "${pokemonBusca}" na Pokédex. Tente outro nome ou número!`);
       } finally {
-        setCarregandoPokemon(false);
+        if (!controller.signal.aborted) setCarregandoPokemon(false);
       }
     }, 500);
 
-    return () => clearTimeout(timer);
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [pokemonBusca]);
 
   const handleSubmit = async (e) => {
@@ -95,49 +95,33 @@ export default function App() {
     const nomeLimpo = nome.trim();
     if (!pokemonDados || !nomeLimpo) return;
 
-    if (demo) {
+    setErroGemini('');
+    setPerfilGerado(null);
+    setPublicado(false);
+    const gerarLocal = () => {
+      setOrigem('local');
       const mascote = pokemonDados.nome[0].toUpperCase() + pokemonDados.nome.slice(1);
       setPublicado(false);
       setPerfilGerado({
         id: crypto.randomUUID(), nomeParticipante: nomeLimpo, area, pokemon: pokemonDados,
         tituloDev: area + ' • Equipe ' + mascote,
         bio: 'Minha área é ' + area + '. Para o próximo hackathon, escolhi ' + mascote +
-          ' e sua habilidade ' + pokemonDados.habilidades[0] + ' para o meu time.',
+          ' e sua habilidade ' + (pokemonDados.habilidades[0] || 'especial') + ' para o meu time.',
         stackRecomendada: stacks[area],
         fraseNetworking: 'Que projeto de ' + area + ' você criaria com os poderes de ' + mascote + '?'
       });
-      return;
-    }
+    };
+
+    if (demo) return gerarLocal();
     setGerandoPerfil(true);
-    setErroGemini('');
-    setPerfilGerado(null);
-    setPublicado(false);
-
     try {
-      const response = await fetch(api + '/api/gerar-perfil', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nome: nomeLimpo,
-          area,
-          pokemon: pokemonDados
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Erro ao gerar perfil');
-      }
-
-      setPerfilGerado({
-        ...data,
-        nomeParticipante: nomeLimpo,
-        area,
-        pokemon: pokemonDados
-      });
-    } catch (err) {
-      setErroGemini(err.message);
+      const data = await consultar('gerar-perfil', { area, pokemon: pokemonDados });
+      if (!Array.isArray(data.stackRecomendada) || !data.tituloDev) throw new Error();
+      setOrigem('gemini');
+      setPerfilGerado({ ...data, nomeParticipante: nomeLimpo, area, pokemon: pokemonDados });
+    } catch {
+      gerarLocal();
+      setErroGemini('Gemini indisponível. Geramos este crachá localmente. Tente novamente para usar IA.');
     } finally {
       setGerandoPerfil(false);
     }
@@ -153,18 +137,11 @@ export default function App() {
     }
     setPublicando(true);
     try {
-      const response = await fetch(api + '/api/vitrine', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(perfilGerado)
-      });
-
-      if (response.ok) {
-        setPublicado(true);
-        await carregarVitrine();
-      }
-    } catch (err) {
-      console.error('Erro ao publicar na vitrine:', err);
+      await consultar('vitrine', perfilGerado);
+      setPublicado(true);
+      await carregarVitrine();
+    } catch {
+      setErroGemini('Falha na comunicação com o mural. Atualize para conferir a publicação.');
     } finally {
       setPublicando(false);
     }
@@ -184,8 +161,12 @@ export default function App() {
         </span>
         <h1>Vitrine Dev</h1>
         <p>
-          {demo ? 'Demo com PokéAPI • Crachás gerados sem IA. O mural fica nesta aba até recarregar a página.' : <>Formulário inteligente com <strong>React</strong>, <strong>PokéAPI</strong> e{' '}
-          <strong>Gemini</strong></>}
+          Escolha sua área e um Pokémon para criar seu crachá Dev.
+        </p>
+        <p role="status">
+          {modo === 'verificando' ? 'Verificando conexão com o Gemini…' :
+            demo ? 'Modo local • Sem IA. O mural é apagado ao recarregar a página.' :
+            'Gemini • A IA recebe a área e o mascote. Seu nome só vai para o mural se você publicar.'}
         </p>
       </header>
 
@@ -206,12 +187,11 @@ export default function App() {
           <div className="form-group">
             <label htmlFor="area">Área de Atuação / Interesse</label>
             <select id="area" value={area} onChange={(e) => setArea(e.target.value)}>
-              <option value="Frontend">Frontend</option>
-              <option value="Backend">Backend</option>
-              <option value="Full Stack">Full Stack</option>
-              <option value="Cloud & DevOps">Cloud & DevOps</option>
-              <option value="Dados & IA">Dados & IA</option>
-              <option value="Mobile">Mobile</option>
+              {Object.entries(grupos).map(([grupo, areas]) => (
+                <optgroup key={grupo} label={grupo}>
+                  {Object.keys(areas).map(item => <option key={item} value={item}>{item}</option>)}
+                </optgroup>
+              ))}
             </select>
           </div>
 
@@ -270,9 +250,9 @@ export default function App() {
 
           <button
             type="submit"
-            disabled={!pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
+            disabled={modo === 'verificando' || publicando || !pokemonDados || !nome.trim() || carregandoPokemon || gerandoPerfil}
           >
-            {gerandoPerfil ? '✨ Gemini criando seu perfil...' : 'Gerar Perfil Dev'}
+            {gerandoPerfil ? '✨ Gemini criando seu perfil...' : demo ? 'Gerar Perfil Dev' : 'Gerar perfil com Gemini'}
           </button>
         </form>
       </section>
@@ -281,6 +261,7 @@ export default function App() {
 
       {perfilGerado && (
         <div style={{ marginBottom: '2rem' }}>
+          <p role="status">{origem === 'gemini' ? 'Criado com Gemini' : 'Criado localmente, sem IA'}</p>
           <ProfileCard
             perfil={perfilGerado}
             onPublicar={handlePublicarVitrine}
