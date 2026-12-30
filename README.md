@@ -12,13 +12,13 @@ Cada etapa do workshop está salva em uma branch. Caso precise sincronizar seu c
 4. **`03-react-vitrine-card`** *(40–50 min)*: Componente visual do Crachá Dev e integração com a Vitrine oficial do evento.
 5. **`04-cloud-run`** *(50–60 min)*: Empacotamento com Docker e deploy no Google Cloud Run.
 
-6. **`05-areas-e-gemini`** 32 áreas, credenciais opcionais e prévia local opcional.
+6. **`05-areas-e-gemini`** 32 áreas com o fluxo de geração da etapa 04.
 
 ## GitHub Pages e Cloud Run
 
 O Pages publica o React da main. Sem servidor, a PokéAPI continua ativa e os crachás ficam na aba atual. Para usar Gemini, configure `GEMINI_API_KEY` como segredo no servidor e `GEMINI_MODEL` com um modelo disponível no projeto. Verifique `/api/health` e teste a geração. O indicador `geminiConfigurado` informa apenas a presença da chave.
 
-Em Settings → Secrets and variables → Actions → Variables, defina `VITRINE_API_URL` com a origem HTTPS do serviço Cloud Run, sem /api. Execute novamente o workflow da main. A geração envia apenas a área e os dados do Pokémon. O botão de publicação compartilha o crachá com o nome no mural em memória da instância. Se a geração falhar, o formulário mostra o erro. A prévia sem IA só é criada por escolha explícita.
+Em Settings → Secrets and variables → Actions → Variables, defina `VITRINE_API_URL` com a origem HTTPS do serviço Cloud Run, sem /api. Execute novamente o workflow da main. O formulário envia `nome`, `area` e `pokemon` para `POST /api/gerar-perfil`. O Express chama o Gemini e devolve o perfil estruturado. A publicação no mural ocorre apenas ao clicar em Publicar. Uma falha da API exibe o erro sem fabricar um perfil. Somente o build `pages` sem URL usa a demonstração local da etapa 04.
 
 ## 🔑 Como gerar sua chave gratuita da API do Gemini
 
